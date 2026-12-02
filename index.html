@@ -421,6 +421,9 @@
   }
 
   /* ===== PRINT ===== */
+  .save-status { font-family: var(--mono); font-size: 11px; color: var(--ink-faint); }
+  .save-status.warn { color: #F47676; }
+
   @media print {
     body { background: #fff; }
     .strip, h1, .lede, .section-tag, .principle-box, .print-bar, .name-bar, .print-tip, .notes, .sheet-label, .editor-layout, .copy-section, .calibration-details, #importFile { display: none !important; }
@@ -458,7 +461,7 @@
 <body>
 
 <div class="strip">
-  <div><span class="led"></span><span class="callmark">HEX STICKER STUDIO</span> · v1.0</div>
+  <div><span class="led"></span><span class="callmark">HEX STICKER STUDIO</span> · v1.1</div>
   <div class="strip-toggles">
     <button type="button" class="toggle-btn" id="themeToggle" title="Ljust/mörkt tema" aria-label="Ljust/mörkt tema">☀︎</button>
     <button type="button" class="toggle-btn" id="langToggle" title="Svenska/English" aria-label="Svenska/English">EN</button>
@@ -500,10 +503,12 @@
     <button class="btn" id="exportBtn" data-i18n="btn.export">↓ Exportera inställningar</button>
     <button class="btn" id="importBtn" data-i18n="btn.import">↑ Importera inställningar</button>
     <input type="file" id="importFile" accept="application/json" style="display:none;">
+    <button class="btn" id="resetBtn" data-i18n="btn.reset">↺ Nytt ark</button>
   </div>
   <div class="name-bar">
     <label for="sheetName" data-i18n="sheet.nameLabel">Filnamn (ark)</label>
     <input type="text" id="sheetName" value="hex-sticker-ark">
+    <span class="save-status" id="saveStatus" aria-live="polite"></span>
   </div>
   <p class="print-tip" data-i18n-html="print.tip">
     Tips: sätt <strong>Skala = 100 % / Faktisk storlek</strong> i utskriftsdialogen, inte
@@ -661,7 +666,7 @@
     <div class="control-block calibration-block" style="padding:0 12px 12px;">
       <label for="calInput" data-i18n="calibration.question">Vad mätte linjalen (mm)?</label>
       <div class="cal-row">
-        <input type="number" id="calInput" value="48" step="0.5" min="40" max="60">
+        <input type="number" id="calInput" value="50" step="0.5" min="40" max="60">
         <span id="calResult" class="cal-result"></span>
       </div>
     </div>
@@ -1127,6 +1132,10 @@ const STRINGS = {
     'js.unknownFormat': 'Okänt filformat — kan inte importera.',
     'js.configReadError': (msg) => `Kunde inte läsa filen — är det en exporterad konfiguration? (${msg})`,
     'js.imageMissing': 'bild saknas',
+    'btn.reset': '↺ Nytt ark',
+    'js.resetConfirm': 'Börja om med ett nytt ark? Alla 20 stickers återställs. Exportera inställningarna först om du vill spara dem.',
+    'js.saved': '✓ sparat i webbläsaren',
+    'js.saveFailed': '⚠ kunde inte autospara (för stora bilder?) — exportera inställningarna för att inte förlora arbetet',
     'wp.size': 'Storlek', 'wp.width': 'Bredd', 'wp.height': 'Höjd', 'wp.position': 'Position',
     'wp.color': 'Färg', 'wp.colorSecondary': 'Sekundär', 'wp.colorAccent': 'Accent', 'wp.colorOriginal': 'Originalfärg (bild)',
     'wp.font': 'Typsnitt', 'wp.fontHandwriting': 'Handskrift',
@@ -1197,6 +1206,10 @@ const STRINGS = {
     'js.unknownFormat': 'Unknown file format — cannot import.',
     'js.configReadError': (msg) => `Could not read the file — is it an exported configuration? (${msg})`,
     'js.imageMissing': 'image missing',
+    'btn.reset': '↺ New sheet',
+    'js.resetConfirm': 'Start over with a new sheet? All 20 stickers will be reset. Export the settings first if you want to keep them.',
+    'js.saved': '✓ saved in browser',
+    'js.saveFailed': '⚠ autosave failed (images too large?) — export the settings so you don’t lose your work',
     'wp.size': 'Size', 'wp.width': 'Width', 'wp.height': 'Height', 'wp.position': 'Position',
     'wp.color': 'Color', 'wp.colorSecondary': 'Secondary', 'wp.colorAccent': 'Accent', 'wp.colorOriginal': 'Original color (image)',
     'wp.font': 'Font', 'wp.fontHandwriting': 'Handwriting',
@@ -1295,7 +1308,7 @@ function wrapStretch(innerSVG, cx, cy, override) {
 
 function hexSVG(idSuffix, palette, middleMotif, topMotif, bottomMotif, middleOverride, topOverride, bottomOverride) {
   palette = palette || { bgLight: '#17403A', bgDark: '#0D2621', accent: '#FFB000', secondary: '#7FA89C' };
-  middleMotif = middleMotif || { type: 'freetext', text: "D'OH!" };
+  middleMotif = middleMotif || { type: 'freetext', text: '' };
   topMotif = topMotif || { type: 'wave' };
   bottomMotif = bottomMotif || { type: 'freetext', text: '' };
   middleOverride = middleOverride || { sizeAdjust: 0, stretchX: 0, stretchY: 0, yAdjust: 0, color: 'accent', font: 'mono', bold: true, italic: false };
@@ -1340,7 +1353,7 @@ function hexSVG(idSuffix, palette, middleMotif, topMotif, bottomMotif, middleOve
   </svg>`;
 }
 
-const esc = s => (s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // The middle slot: defaults to bold accent-colored callsign text (single or
 // multi-line via the same dy-based tspan approach as top/bottom freetext,
@@ -1428,7 +1441,7 @@ function imageMotifSVG(motif, color, yCenter, scale, override, idSuffix, boxH) {
 
 function renderMiddleMotif(motif, color, yCenter, scale, override, idSuffix) {
   if (motif.type === 'freetext') {
-    const lines = (motif.text ?? "D'OH!").split('\n').slice(0, 3);
+    const lines = (motif.text || '').split('\n').slice(0, 3);
     const fontSize = 7.13 * scale;
     const firstLineOffsetEm = -(lines.length - 1) * 0.6 + 0.35;
     const firstY = (yCenter + firstLineOffsetEm * fontSize).toFixed(2);
@@ -2006,7 +2019,7 @@ function makeHexWrap(scale, idSuffix, palette, middleMotif, topMotif, bottomMoti
   div.className = 'hexwrap';
   if (col !== undefined) div.dataset.col = col;
   if (row !== undefined) div.dataset.row = row;
-  div.style.width = (43.9 * scale) + 'mm';
+  div.style.width = (HEX_BOX_W * scale) + 'mm';
   div.style.height = (50.8 * scale) + 'mm';
   div.innerHTML = hexSVG(idSuffix, palette, middleMotif, topMotif, bottomMotif, middleOverride, topOverride, bottomOverride);
   if (row !== undefined && col !== undefined) {
@@ -2056,6 +2069,12 @@ function fitText(el, maxWidth, minSize, maxHeight) {
     guard++;
   }
 }
+
+// Physical box each hex is drawn in. Must have the same aspect as the SVG
+// viewBox (0 0 44 50.8) — with 43.9 the browser shrank the whole drawing to
+// fit, so the printed hex came out 50.68 mm tall instead of 50.8. The hex
+// itself is sqrt(3)*25.4 = 43.99 mm wide, i.e. the standard's 43.9 within tolerance.
+const HEX_BOX_W = 44, HEX_BOX_H = 50.8;
 
 const SAFE_WIDTH = 37; // inner border spans x[2.2,41.8] (39.6 wide) — leave a hair of margin
 
@@ -2351,11 +2370,11 @@ function getCalScale() {
 // fresh sheet looks alive rather than showing one person's callsign four
 // times. Purely a starting point: every word here is just as replaceable
 // as the palette or the motif choice.
-const DEMO_WORDS = ["D'OH!", 'DUFF', 'WOO-HOO!', "EXCELLENT..."];
-const DEMO_LINES = ['HOMER J. SIMPSON', "MOE'S TAVERN", 'BART SIMPSON', 'MR. BURNS'];
+const DEMO_WORDS = ['HEJ!', 'MAKER', '73', 'BUILD'];
+const DEMO_LINES = ['DITT NAMN', 'KLUBB · 2026', 'namn@example.com', 'RAD TVÅ'];
 function defaultCell(col, row) {
   return {
-    middle: { type: 'freetext', text: DEMO_WORDS[col] || "D'OH!", sizeAdjust: 0, stretchX: 0, stretchY: 0, yAdjust: 0, color: 'accent', font: 'mono', bold: true, italic: false, imageData: null, imageBg: 'transparent', naturalW: 0, naturalH: 0 },
+    middle: { type: 'freetext', text: DEMO_WORDS[col] || '', sizeAdjust: 0, stretchX: 0, stretchY: 0, yAdjust: 0, color: 'accent', font: 'mono', bold: true, italic: false, imageData: null, imageBg: 'transparent', naturalW: 0, naturalH: 0 },
     top: { type: 'wave', text: '', sizeAdjust: 0, stretchX: 0, stretchY: 0, yAdjust: 0, color: 'secondary', font: 'mono', bold: false, italic: false, imageData: null, imageBg: 'transparent', naturalW: 0, naturalH: 0 },
     bottom: { type: 'freetext', text: (DEMO_LINES[col] || ''), sizeAdjust: 0, stretchX: 0, stretchY: 0, yAdjust: 0, color: 'secondary', font: 'mono', bold: false, italic: false, imageData: null, imageBg: 'transparent', naturalW: 0, naturalH: 0 },
     paletteIndex: defaultRowPalette[row] !== undefined ? defaultRowPalette[row] : 0,
@@ -2372,7 +2391,64 @@ function initCells() {
 }
 function cloneCell(cell) { return JSON.parse(JSON.stringify(cell)); }
 
+// ---- Validation for every cell that comes from OUTSIDE this page session
+// (sheet JSON, single-sticker JSON, localStorage). Values from those files
+// are interpolated straight into SVG markup and style attributes, so an
+// unchecked file could both break rendering (a missing sizeAdjust → NaN
+// scale) and inject markup/script (a crafted imageData or color string).
+// Everything is whitelisted or type-checked here and falls back to the
+// default for that field. ----
+const has = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+const SLOT_COLORS = ['accent', 'secondary', 'original'];
+const IMAGE_DATA_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+function clampInt(v, fallback, lo, hi) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : fallback;
+}
+function normalizeSlot(src, def) {
+  src = (src && typeof src === 'object') ? src : {};
+  const out = { ...def, text: '' };
+  if (typeof src.type === 'string' && has(MOTIF_LABELS.sv, src.type)) out.type = src.type;
+  if (typeof src.text === 'string') out.text = src.text.slice(0, 200);
+  ['sizeAdjust', 'stretchX', 'stretchY', 'yAdjust'].forEach(k => { out[k] = clampInt(src[k], 0, -50, 50); });
+  if (SLOT_COLORS.includes(src.color)) out.color = src.color;
+  if (typeof src.font === 'string' && has(FONT_FAMILIES, src.font)) out.font = src.font;
+  if (typeof src.bold === 'boolean') out.bold = src.bold;
+  if (typeof src.italic === 'boolean') out.italic = src.italic;
+  const imgOk = typeof src.imageData === 'string' && IMAGE_DATA_RE.test(src.imageData);
+  out.imageData = imgOk ? src.imageData : null;
+  out.imageBg = src.imageBg === 'white' ? 'white' : 'transparent';
+  out.naturalW = imgOk ? clampInt(src.naturalW, 0, 0, 100000) : 0;
+  out.naturalH = imgOk ? clampInt(src.naturalH, 0, 0, 100000) : 0;
+  return out;
+}
+function normalizeCustomColor(c) {
+  if (!c || typeof c !== 'object') return null;
+  const keys = ['bgLight', 'bgDark', 'accent', 'secondary'];
+  if (!keys.every(k => typeof c[k] === 'string' && HEX_COLOR_RE.test(c[k]))) return null;
+  const out = {};
+  keys.forEach(k => { out[k] = c[k]; });
+  return out;
+}
+function normalizeCell(src, col, row) {
+  src = (src && typeof src === 'object') ? src : {};
+  const def = defaultCell(col || 0, row || 0);
+  return {
+    middle: normalizeSlot(src.middle, def.middle),
+    top: normalizeSlot(src.top, def.top),
+    bottom: normalizeSlot(src.bottom, def.bottom),
+    paletteIndex: clampInt(src.paletteIndex, def.paletteIndex, 0, palettes.length - 1),
+    customColor: normalizeCustomColor(src.customColor),
+  };
+}
+function normalizeCalibration(v) {
+  const n = parseFloat(v);
+  return (Number.isFinite(n) && n >= 40 && n <= 60) ? String(n) : '50';
+}
+
 let selected = { row: 0, col: 0 };
+const MAX_IMAGE_PX = 1600;
 const SLOT_CAP = { top: 'Top', middle: 'Middle', bottom: 'Bottom' };
 
 // ---- One reusable motif <select> + freetext <textarea> per slot (top/
@@ -2419,51 +2495,122 @@ function buildMotifSelect(prefix) {
   // the exact weakness of the old render-time filter for colorful logos.
   // The re-encoded, now-actually-transparent PNG becomes the stored image —
   // self-contained, no server, travels with the cell through copy/export/print.
-  function autoStripWhiteBackground(img) {
+  // Uploaded images are normalized once, here, into a self-contained PNG:
+  //  - Downscaled to at most MAX_IMAGE_PX on the long side. A slot is at most
+  //    ~37 mm wide, so 1600 px is >1000 dpi — anything larger only bloated
+  //    the JSON/localStorage (×20 cells) and slowed every re-render.
+  //  - Vector (SVG) uploads are rasterized AT that size, not their nominal
+  //    one, so a 24×24 icon doesn't turn into a blurry 24 px bitmap.
+  //  - If the image has no real alpha, the white background is removed by a
+  //    flood fill from the image edges: only near-white pixels CONNECTED to
+  //    the border become transparent. The old per-pixel rule (alpha = 255 −
+  //    darkest channel) also hit every light pixel inside the motif, which
+  //    made photos and white details inside logos semi-transparent.
+  function processUploadedImage(img, isVector) {
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const k = isVector ? MAX_IMAGE_PX / Math.max(w, h) : Math.min(1, MAX_IMAGE_PX / Math.max(w, h));
+    w = Math.max(1, Math.round(w * k));
+    h = Math.max(1, Math.round(h * k));
     const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
+    canvas.width = w;
+    canvas.height = h;
     const ctx = canvas.getContext('2d');
-    ctx.drawImage(img, 0, 0);
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, w, h);
+    const imageData = ctx.getImageData(0, 0, w, h);
     const data = imageData.data;
     let hasRealAlpha = false;
     for (let i = 3; i < data.length; i += 4) {
       if (data[i] < 250) { hasRealAlpha = true; break; }
     }
     if (!hasRealAlpha) {
-      for (let i = 0; i < data.length; i += 4) {
-        const whiteness = Math.min(data[i], data[i + 1], data[i + 2]);
-        data[i + 3] = 255 - whiteness;
-      }
+      removeEdgeConnectedWhite(data, w, h);
       ctx.putImageData(imageData, 0, 0);
     }
-    return canvas.toDataURL('image/png');
+    return { dataURL: canvas.toDataURL('image/png'), w, h };
+  }
+
+  function removeEdgeConnectedWhite(data, w, h) {
+    const HARD = 235; // min(R,G,B) at/above this = background
+    const SOFT = 190; // anti-aliased fringe: partially transparent
+    const minc = (p) => Math.min(data[p * 4], data[p * 4 + 1], data[p * 4 + 2]);
+    const removed = new Uint8Array(w * h);
+    const stack = [];
+    const seed = (p) => { if (!removed[p] && minc(p) >= HARD) { removed[p] = 1; stack.push(p); } };
+    for (let x = 0; x < w; x++) { seed(x); seed((h - 1) * w + x); }
+    for (let y = 0; y < h; y++) { seed(y * w); seed(y * w + w - 1); }
+    while (stack.length) {
+      const p = stack.pop();
+      const x = p % w, y = (p - x) / w;
+      if (x > 0) seed(p - 1);
+      if (x < w - 1) seed(p + 1);
+      if (y > 0) seed(p - w);
+      if (y < h - 1) seed(p + w);
+    }
+    for (let p = 0; p < w * h; p++) {
+      if (removed[p]) { data[p * 4 + 3] = 0; continue; }
+      const m = minc(p);
+      if (m <= SOFT) continue;
+      const x = p % w, y = (p - x) / w;
+      const touches = (x > 0 && removed[p - 1]) || (x < w - 1 && removed[p + 1]) ||
+                      (y > 0 && removed[p - w]) || (y < h - 1 && removed[p + w]);
+      if (touches) data[p * 4 + 3] = Math.round(255 * (HARD - m) / (HARD - SOFT));
+    }
+  }
+
+  // An SVG without width/height (only a viewBox) has no intrinsic size, so
+  // the browser reports naturalWidth 0 and the canvas came out empty. Give
+  // it an explicit size from its viewBox before loading it as an image.
+  function svgWithIntrinsicSize(text) {
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName.toLowerCase() !== 'svg') return null;
+    const sized = (v) => v && /^\s*[\d.]+\s*(px|mm|cm|in|pt|pc)?\s*$/.test(v);
+    if (!sized(svg.getAttribute('width')) || !sized(svg.getAttribute('height'))) {
+      const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+      let vw = vb[2], vh = vb[3];
+      if (!(vw > 0 && vh > 0)) { vw = 1000; vh = 1000; }
+      svg.setAttribute('width', vw);
+      svg.setAttribute('height', vh);
+    }
+    return new XMLSerializer().serializeToString(svg);
   }
 
   document.getElementById('ed' + cap + 'ImageFile').addEventListener('change', (e) => {
     const file = e.target.files[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const rawDataURL = reader.result;
+    const isVector = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name);
+    const slotRef = { row: selected.row, col: selected.col }; // upload is async — don't follow a later click
+    const onLoaded = (src, revoke) => {
       const img = new Image();
       img.onload = () => {
-        const processedDataURL = autoStripWhiteBackground(img);
-        const slot = cells[cellIdx(selected.row, selected.col)][prefix];
-        slot.imageData = processedDataURL;
+        if (revoke) URL.revokeObjectURL(src);
+        if (!img.naturalWidth || !img.naturalHeight) { alert(t('js.imageReadError')); return; }
+        const processed = processUploadedImage(img, isVector);
+        const slot = cells[cellIdx(slotRef.row, slotRef.col)][prefix];
+        slot.imageData = processed.dataURL;
         slot.imageBg = 'transparent'; // real alpha now, no render-time masking needed
-        slot.naturalW = img.naturalWidth;
-        slot.naturalH = img.naturalHeight;
-        const thumb = document.getElementById('ed' + cap + 'ImageThumb');
-        thumb.src = processedDataURL;
-        thumb.classList.add('has-image');
+        slot.naturalW = processed.w;
+        slot.naturalH = processed.h;
+        if (slotRef.row === selected.row && slotRef.col === selected.col) populateSlotEditor(prefix);
         renderSheet();
       };
-      img.onerror = () => alert(t('js.imageReadError'));
-      img.src = rawDataURL;
+      img.onerror = () => { if (revoke) URL.revokeObjectURL(src); alert(t('js.imageReadError')); };
+      img.src = src;
     };
-    reader.readAsDataURL(file);
+    const reader = new FileReader();
+    if (isVector) {
+      reader.onload = () => {
+        const fixed = svgWithIntrinsicSize(reader.result);
+        if (!fixed) { alert(t('js.imageReadError')); return; }
+        onLoaded(URL.createObjectURL(new Blob([fixed], { type: 'image/svg+xml' })), true);
+      };
+      reader.readAsText(file);
+    } else {
+      reader.onload = () => onLoaded(reader.result, false);
+      reader.readAsDataURL(file);
+    }
+    e.target.value = ''; // allow re-uploading the same file
   });
 }
 
@@ -2948,7 +3095,7 @@ function renderSheet() {
   // depend on trusting the print engine to auto-shrink oversized content back
   // down (unverified, and risky to rely on).
   const gap = 3, pad = 5;
-  const hexW = 43.9 * calScale, hexH = 50.8 * calScale;
+  const hexW = HEX_BOX_W * calScale, hexH = HEX_BOX_H * calScale;
   const totalW = 4 * hexW + 3 * gap + 2 * pad;
   const totalH = 5 * hexH + 4 * gap + 2 * pad;
 
@@ -3004,6 +3151,7 @@ function renderSheet() {
   // the clone is inert (no accidental double-wiring of selectCell).
   const previewPane = document.getElementById('stickerPreview');
   const selectedWrap = sheet.querySelector(`.hexwrap[data-row="${selected.row}"][data-col="${selected.col}"]`);
+  scheduleSave();
   previewPane.innerHTML = '';
   if (selectedWrap) {
     const clone = selectedWrap.cloneNode(true);
@@ -3031,30 +3179,34 @@ function buildConfig() {
   return {
     version: 4,
     calibration: document.getElementById('calInput').value,
+    sheetName: document.getElementById('sheetName').value,
     cells: cells.map(cloneCell), // flat, 20 entries, index = row*NUM_COLS+col
   };
 }
 
 function applyConfig(config) {
-  document.getElementById('calInput').value = config.calibration;
-
+  if (!config || typeof config !== 'object') { alert(t('js.unknownFormat')); return; }
+  let nextCells;
   if (config.version >= 4 && Array.isArray(config.cells)) {
-    cells = config.cells.map(cloneCell);
+    nextCells = [];
+    for (let r = 0; r < NUM_ROWS; r++) {
+      for (let c = 0; c < NUM_COLS; c++) nextCells.push(normalizeCell(config.cells[cellIdx(r, c)], c, r));
+    }
   } else if (Array.isArray(config.columns) && Array.isArray(config.rows)) {
     // v3 (and v1 via its callsign fallback below): a column config crossed
     // with a row palette. Expand that cross product out into 20 independent
     // cells — every cell in a given column starts identical, every cell in
     // a given row starts with that row's color — matching exactly what the
     // old model would have rendered, just no longer sharing state.
-    cells = [];
+    nextCells = [];
     for (let r = 0; r < NUM_ROWS; r++) {
       const rowCfg = config.rows[r] || { paletteIndex: defaultRowPalette[r] || 0, customColor: null };
       for (let c = 0; c < NUM_COLS; c++) {
         const colCfg = config.columns[c] || {};
-        const middleCfg = colCfg.middle || { type: 'freetext', text: colCfg.callsign || "D'OH!", sizeAdjust: 0, yAdjust: 0 };
+        const middleCfg = colCfg.middle || { type: 'freetext', text: colCfg.callsign || '', sizeAdjust: 0, yAdjust: 0 };
         const topCfg = colCfg.top || { type: 'wave' };
         const bottomCfg = colCfg.bottom || { type: 'freetext', text: '' };
-        cells.push({
+        nextCells.push(normalizeCell({
           middle: {
             type: middleCfg.type, text: middleCfg.text || '',
             sizeAdjust: middleCfg.sizeAdjust || 0, stretchX: middleCfg.stretchX || 0, stretchY: middleCfg.stretchY || 0, yAdjust: middleCfg.yAdjust || 0,
@@ -3078,7 +3230,7 @@ function applyConfig(config) {
           },
           paletteIndex: rowCfg.paletteIndex !== undefined ? rowCfg.paletteIndex : 0,
           customColor: rowCfg.customColor || null,
-        });
+        }, c, r));
       }
     }
   } else {
@@ -3086,10 +3238,57 @@ function applyConfig(config) {
     return;
   }
 
+  cells = nextCells;
+  document.getElementById('calInput').value = normalizeCalibration(config.calibration);
+  if (typeof config.sheetName === 'string' && config.sheetName.trim()) document.getElementById('sheetName').value = config.sheetName.slice(0, 100);
   selected = { row: 0, col: 0 };
   populateEditor();
   renderSheet();
 }
+
+// ==== Autosave: the whole sheet lives in localStorage so a reload or a
+// closed tab no longer wipes 20 stickers. Debounced — renderSheet() runs on
+// every keystroke. Quota (~5 MB) can be hit by many large images; that is
+// surfaced next to the filename instead of failing silently. ====
+const STATE_KEY = 'hexStudioState';
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveState, 400);
+}
+function saveState() {
+  const status = document.getElementById('saveStatus');
+  try {
+    localStorage.setItem(STATE_KEY, JSON.stringify(buildConfig()));
+    status.textContent = t('js.saved');
+    status.classList.remove('warn');
+  } catch (err) {
+    status.textContent = t('js.saveFailed');
+    status.classList.add('warn');
+  }
+}
+function loadSavedState() {
+  let config;
+  try { config = JSON.parse(localStorage.getItem(STATE_KEY)); } catch (err) { return false; }
+  if (!config || !Array.isArray(config.cells)) return false;
+  cells = [];
+  for (let r = 0; r < NUM_ROWS; r++) {
+    for (let c = 0; c < NUM_COLS; c++) cells.push(normalizeCell(config.cells[cellIdx(r, c)], c, r));
+  }
+  document.getElementById('calInput').value = normalizeCalibration(config.calibration);
+  if (typeof config.sheetName === 'string' && config.sheetName.trim()) document.getElementById('sheetName').value = config.sheetName.slice(0, 100);
+  return true;
+}
+document.getElementById('sheetName').addEventListener('input', scheduleSave);
+document.getElementById('resetBtn').addEventListener('click', () => {
+  if (!confirm(t('js.resetConfirm'))) return;
+  initCells();
+  document.getElementById('calInput').value = '50';
+  document.getElementById('sheetName').value = 'hex-sticker-ark';
+  selected = { row: 0, col: 0 };
+  populateEditor();
+  renderSheet();
+});
 
 // ==== Filename + download helpers ====
 function sanitizeFilename(name, ext) {
@@ -3137,20 +3336,28 @@ function hexPointsAt(offsetXmm, offsetYmm, scale) {
 // it's a blade-depth/material setting applied to this same line inside
 // Silhouette Studio, so one file covers both jobs.
 function buildCutFileSvg() {
+  // The print/PDF layout is pre-enlarged by calScale so that the PRINTER's
+  // own shrink brings it back to true size. The cutter does no such shrink,
+  // so the cut file must describe the PRINTED result, not the source layout:
+  // i.e. the source layout scaled by 1/calScale (hexes back to true size,
+  // gap and padding shrunk the same way the printer shrank them). Earlier
+  // versions drew the source layout directly — at calibration 48 that put
+  // the bottom row ~9 mm off and every outline 4 % too large.
   const calScale = getCalScale();
-  const hexWmm = 43.9 * calScale, hexHmm = 50.8 * calScale;
+  const k = 1 / calScale;
+  const hexWsrc = HEX_BOX_W * calScale, hexHsrc = HEX_BOX_H * calScale;
   const gapMm = 1.5, padMm = 3; // matches the print stylesheet's tightened spacing exactly
   const polys = [];
   for (let row = 0; row < NUM_ROWS; row++) {
     for (let col = 0; col < NUM_COLS; col++) {
-      const x = padMm + col * (hexWmm + gapMm);
-      const y = padMm + row * (hexHmm + gapMm);
-      polys.push(`<polygon points="${hexPointsAt(x, y, calScale)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`);
+      const x = (padMm + col * (hexWsrc + gapMm)) * k;
+      const y = (padMm + row * (hexHsrc + gapMm)) * k;
+      polys.push(`<polygon points="${hexPointsAt(x, y, 1)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`);
     }
   }
-  const totalW = padMm * 2 + NUM_COLS * hexWmm + (NUM_COLS - 1) * gapMm;
-  const totalH = padMm * 2 + NUM_ROWS * hexHmm + (NUM_ROWS - 1) * gapMm;
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}mm" height="${totalH}mm" viewBox="0 0 ${totalW} ${totalH}">
+  const totalW = (padMm * 2 + NUM_COLS * hexWsrc + (NUM_COLS - 1) * gapMm) * k;
+  const totalH = (padMm * 2 + NUM_ROWS * hexHsrc + (NUM_ROWS - 1) * gapMm) * k;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW.toFixed(3)}mm" height="${totalH.toFixed(3)}mm" viewBox="0 0 ${totalW.toFixed(3)} ${totalH.toFixed(3)}">
 ${polys.join('\n')}
 </svg>`;
 }
@@ -3204,7 +3411,7 @@ async function getEmbeddedFontCSS(familyName) {
   if (fontEmbedCache[familyName]) return fontEmbedCache[familyName];
   const promise = (async () => {
     try {
-      const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(familyName)}:ital,wght@0,400;0,700;1,400;1,700&display=swap`;
+      const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(familyName)}:ital,wght@0,400;0,500;0,700;1,400;1,500;1,700&display=swap`;
       const cssResp = await fetch(cssUrl);
       let cssText = await cssResp.text();
       const fontUrls = [...cssText.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => m[1]);
@@ -3311,16 +3518,16 @@ document.getElementById('pdfBtn').addEventListener('click', async () => {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const calScale = getCalScale();
-    const hexWmm = 43.9 * calScale, hexHmm = 50.8 * calScale;
+    const hexWmm = HEX_BOX_W * calScale, hexHmm = HEX_BOX_H * calScale;
     const gapMm = 1.5, padMm = 3; // matches the print stylesheet's tightened spacing
-    const pxPerMm = 5; // ~127dpi equivalent — print-quality without ballooning file size
+    const pxPerMm = 12; // ≈300 dpi — 5 px/mm (127 dpi) gave visibly soft text on paper
     for (let row = 0; row < NUM_ROWS; row++) {
       for (let col = 0; col < NUM_COLS; col++) {
         const svgString = await cellSvgStringEmbedded(row, col);
         const { canvas } = await svgStringToPngBlob(svgString, Math.round(hexWmm * pxPerMm), Math.round(hexHmm * pxPerMm));
         const x = padMm + col * (hexWmm + gapMm);
         const y = padMm + row * (hexHmm + gapMm);
-        doc.addImage(canvas.toDataURL('image/png'), 'PNG', x, y, hexWmm, hexHmm);
+        doc.addImage(canvas, 'PNG', x, y, hexWmm, hexHmm, undefined, 'FAST');
       }
     }
 
@@ -3380,7 +3587,7 @@ document.getElementById('cellImportFile').addEventListener('change', (e) => {
         alert(t('js.cellImportWrongFormat'));
         return;
       }
-      cells[cellIdx(selected.row, selected.col)] = cloneCell(cell);
+      cells[cellIdx(selected.row, selected.col)] = normalizeCell(cell, selected.col, selected.row);
       populateEditor();
       renderSheet();
     } catch (err) {
@@ -3413,7 +3620,7 @@ document.getElementById('cellPngBtn').addEventListener('click', async () => {
     const svgString = await cellSvgStringEmbedded(selected.row, selected.col);
     const pxPerMm = 12; // higher resolution for a single sticker than the whole-sheet PDF needs
     const calScale = getCalScale();
-    const { blob } = await svgStringToPngBlob(svgString, Math.round(43.9 * calScale * pxPerMm), Math.round(50.8 * calScale * pxPerMm));
+    const { blob } = await svgStringToPngBlob(svgString, Math.round(HEX_BOX_W * calScale * pxPerMm), Math.round(HEX_BOX_H * calScale * pxPerMm));
     downloadBlob(blob, sanitizeFilename(document.getElementById('cellName').value, 'png') + '.png');
   } catch (err) {
     alert('PNG export failed: ' + err.message);
@@ -3434,7 +3641,7 @@ function suggestCellName() {
 }
 document.getElementById('cellName').addEventListener('input', (e) => { e.target.dataset.userEdited = 'true'; });
 
-initCells();
+if (!loadSavedState()) initCells();
 populateEditor();
 renderSheet();
 applyLanguage(currentLang);
