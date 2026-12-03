@@ -356,6 +356,9 @@
     box-shadow: 0 30px 60px rgba(0,0,0,0.4);
   }
 
+  /* One .sheet per printed A4 page — ×2 spreads the 20 stickers over 5. */
+  .sheet-pages { display: flex; flex-direction: column; gap: 10mm; align-items: flex-start; }
+
   /* ===== DESIGN NOTES ===== */
   .notes {
     margin-top: 56px; padding: 32px 0;
@@ -435,6 +438,8 @@
       page-break-inside: avoid; break-inside: avoid;
     }
     .calibration { page-break-before: avoid; break-before: avoid; }
+    .sheet-pages { display: block; }
+    .sheet-pages .sheet + .sheet { page-break-before: always; break-before: page; }
     .hex-cut { stroke: #B9B6AC; }
     .hexwrap.selected { outline: none !important; }
     .hexwrap.selected svg .hex-cut { stroke: #B9B6AC !important; stroke-width: 0.3 !important; }
@@ -504,6 +509,15 @@
     <button class="btn" id="importBtn" data-i18n="btn.import">↑ Importera inställningar</button>
     <input type="file" id="importFile" accept="application/json" style="display:none;">
     <button class="btn" id="resetBtn" data-i18n="btn.reset">↺ Nytt ark</button>
+  </div>
+  <div class="name-bar">
+    <label for="sizeMode" data-i18n="size.label">Storlek</label>
+    <select id="sizeMode" class="cell-motif-select">
+      <option value="0.5" data-i18n="size.opt05">×0.5 · 22 × 25,4 mm · 80 st per ark (alla 20 × 4)</option>
+      <option value="1" selected data-i18n="size.opt1">×1 · 43,9 × 50,8 mm · 20 st per ark (standard)</option>
+      <option value="2" data-i18n="size.opt2">×2 · 88 × 101,6 mm · 4 st per ark (20 st på 5 ark)</option>
+    </select>
+    <span class="save-status" id="sizeNote" aria-live="polite"></span>
   </div>
   <div class="name-bar">
     <label for="sheetName" data-i18n="sheet.nameLabel">Filnamn (ark)</label>
@@ -655,8 +669,8 @@
     </div>
   </div>
 
-  <div class="sheet-label" data-i18n="sheet.label">— Utskriftsark · A4 · 20 st · 4 kolumner × 5 rader · klicka en sticker för att redigera den</div>
-  <div class="sheet-scroll"><div class="sheet" id="sheet"></div></div>
+  <div class="sheet-label" id="sheetLabel"></div>
+  <div class="sheet-scroll"><div class="sheet-pages" id="sheet"></div></div>
   <div class="calibration">
     <div class="ruler"></div>
     <span data-i18n="calibration.rulerHint">← ska mäta exakt 50 mm med linjal. Gör den inte det: skriv in vad den mätte i fältet nedan och skriv ut igen.</span>
@@ -1111,7 +1125,13 @@ const STRINGS = {
     'copy.down': '↓ nedåt',
     'copy.formatDesc': 'Motiv, storlek, position, typsnitt, stil — och en uppladdad bild om fältet har en. Kopierar INTE fritext, den förblir unik per sticker.',
     'copy.colorDesc': 'Palett och accent/sekundär/originalfärg-valet. Oberoende av formatering ovan, så en radfärg och en kolumns formatering aldrig skriver över varandra.',
-    'sheet.label': '— Utskriftsark · A4 · 20 st · 4 kolumner × 5 rader · klicka en sticker för att redigera den',
+    'size.label': 'Storlek',
+    'size.opt05': '×0.5 · 22 × 25,4 mm · 80 st per ark (alla 20 × 4)',
+    'size.opt1': '×1 · 43,9 × 50,8 mm · 20 st per ark (standard)',
+    'size.opt2': '×2 · 88 × 101,6 mm · 4 st per ark (20 st på 5 ark)',
+    'js.sheetLabel': (n, cols, rows, pages) => `— Utskriftsark · A4 · ${n} st · ${cols} kolumner × ${rows} rader${pages > 1 ? ` · ${pages} ark` : ''} · klicka en sticker för att redigera den`,
+    'js.sizeSmallText': (mm) => `⚠ minsta texten blir ${mm} mm — svårläst i den här storleken. Korta texten eller öka storleken under 🔧.`,
+    'js.sizeCutNote': 'Samma skärfil gäller för alla 5 arken.',
     'calibration.rulerHint': '← ska mäta exakt 50 mm med linjal. Gör den inte det: skriv in vad den mätte i fältet nedan och skriv ut igen.',
     'calibration.pdfRulerCaption': '← ska mäta exakt 50 mm med en riktig linjal när detta skrivs ut.',
     'calibration.summary': 'Kalibrering',
@@ -1185,7 +1205,13 @@ const STRINGS = {
     'copy.down': '↓ down',
     'copy.formatDesc': 'Motif, size, position, font, style — and an uploaded image, if that slot has one. Does NOT copy free text — that stays unique per sticker.',
     'copy.colorDesc': 'Palette and the original/accent/secondary color choice. Independent from formatting above, so a row’s color and a column’s formatting never overwrite each other.',
-    'sheet.label': '— Print sheet · A4 · 20 pcs · 4 columns × 5 rows · click a sticker to edit it',
+    'size.label': 'Size',
+    'size.opt05': '×0.5 · 22 × 25.4 mm · 80 per sheet (all 20 × 4)',
+    'size.opt1': '×1 · 43.9 × 50.8 mm · 20 per sheet (standard)',
+    'size.opt2': '×2 · 88 × 101.6 mm · 4 per sheet (20 on 5 sheets)',
+    'js.sheetLabel': (n, cols, rows, pages) => `— Print sheet · A4 · ${n} pcs · ${cols} columns × ${rows} rows${pages > 1 ? ` · ${pages} sheets` : ''} · click a sticker to edit it`,
+    'js.sizeSmallText': (mm) => `⚠ smallest text comes out ${mm} mm — hard to read at this size. Shorten the text or increase its size under 🔧.`,
+    'js.sizeCutNote': 'The same cut file applies to all 5 sheets.',
     'calibration.rulerHint': '← should measure exactly 50 mm with a ruler. If it doesn’t: enter what it actually measured in the field below and print again.',
     'calibration.pdfRulerCaption': '← should measure exactly 50 mm with a real ruler when this is printed.',
     'calibration.summary': 'Calibration',
@@ -2075,6 +2101,47 @@ function fitText(el, maxWidth, minSize, maxHeight) {
 // fit, so the printed hex came out 50.68 mm tall instead of 50.8. The hex
 // itself is sqrt(3)*25.4 = 43.99 mm wide, i.e. the standard's 43.9 within tolerance.
 const HEX_BOX_W = 44, HEX_BOX_H = 50.8;
+
+// Print size modes. The DESIGN is always the 20 cells (4 × 5); a mode only
+// decides how those 20 are laid out on A4 paper:
+//  ×0.5 — 22 × 25.4 mm, 8 × 10 = 80 per page: the whole 4×5 design tiled
+//         2 × 2, so every sticker appears 4 times.
+//  ×1   — the Stickers Standard, 4 × 5 = 20 per page.
+//  ×2   — 88 × 101.6 mm, 2 × 2 = 4 per page: the 20 stickers in reading
+//         order across 5 pages.
+// Gap and padding stay the same in every mode (1.5 / 3 mm in print), so
+// the cut-line spacing never depends on the mode.
+const SIZE_MODES = {
+  '0.5': { factor: 0.5, cols: 8, rows: 10 },
+  '1': { factor: 1, cols: 4, rows: 5 },
+  '2': { factor: 2, cols: 2, rows: 2 },
+};
+let sizeMode = '1';
+function normalizeSizeMode(v) {
+  v = String(v);
+  return Object.prototype.hasOwnProperty.call(SIZE_MODES, v) ? v : '1';
+}
+// → { factor, cols, rows, pages: [[{ row, col, r, c }, …], …] }
+//   row/col = which of the 20 designed cells; r/c = slot position on its page.
+function sheetLayout() {
+  const m = SIZE_MODES[sizeMode];
+  const pages = [];
+  if (sizeMode === '2') {
+    const perPage = m.cols * m.rows;
+    for (let i = 0; i < NUM_ROWS * NUM_COLS; i++) {
+      const pg = Math.floor(i / perPage), k = i % perPage;
+      if (!pages[pg]) pages[pg] = [];
+      pages[pg].push({ row: Math.floor(i / NUM_COLS), col: i % NUM_COLS, r: Math.floor(k / m.cols), c: k % m.cols });
+    }
+  } else {
+    const page = [];
+    for (let r = 0; r < m.rows; r++) {
+      for (let c = 0; c < m.cols; c++) page.push({ row: r % NUM_ROWS, col: c % NUM_COLS, r, c });
+    }
+    pages.push(page);
+  }
+  return { factor: m.factor, cols: m.cols, rows: m.rows, pages };
+}
 
 const SAFE_WIDTH = 37; // inner border spans x[2.2,41.8] (39.6 wide) — leave a hair of margin
 
@@ -3095,9 +3162,11 @@ function renderSheet() {
   // depend on trusting the print engine to auto-shrink oversized content back
   // down (unverified, and risky to rely on).
   const gap = 3, pad = 5;
-  const hexW = HEX_BOX_W * calScale, hexH = HEX_BOX_H * calScale;
-  const totalW = 4 * hexW + 3 * gap + 2 * pad;
-  const totalH = 5 * hexH + 4 * gap + 2 * pad;
+  const layout = sheetLayout();
+  const scale = calScale * layout.factor;
+  const hexW = HEX_BOX_W * scale, hexH = HEX_BOX_H * scale;
+  const totalW = layout.cols * hexW + (layout.cols - 1) * gap + 2 * pad;
+  const totalH = layout.rows * hexH + (layout.rows - 1) * gap + 2 * pad;
 
   let msg = '';
   if (measured && Math.abs(measured - 50) > 0.05) {
@@ -3108,24 +3177,33 @@ function renderSheet() {
   }
   calResult.innerHTML = msg;
 
-  sheet.style.gridTemplateColumns = `repeat(4, ${hexW}mm)`;
-  sheet.style.gap = `${gap}mm`;
-  sheet.style.padding = `${pad}mm`;
-  sheet.style.width = `${totalW}mm`;
+  const slotCount = layout.pages.reduce((n, pg) => n + pg.length, 0);
+  document.getElementById('sheetLabel').textContent =
+    t('js.sheetLabel')(sizeMode === '2' ? layout.cols * layout.rows : slotCount, layout.cols, layout.rows, layout.pages.length);
 
-  for (let row = 0; row < NUM_ROWS; row++) {
-    for (let col = 0; col < NUM_COLS; col++) {
+  layout.pages.forEach((slots, pg) => {
+    const page = document.createElement('div');
+    page.className = 'sheet';
+    page.style.gridTemplateColumns = `repeat(${layout.cols}, ${hexW}mm)`;
+    page.style.gap = `${gap}mm`;
+    page.style.padding = `${pad}mm`;
+    page.style.width = `${totalW}mm`;
+    slots.forEach((slot, k) => {
+      const { row, col } = slot;
       const cell = cells[cellIdx(row, col)];
       const palette = cell.customColor || palettes[cell.paletteIndex];
       const middleMotif = { type: cell.middle.type, text: cell.middle.text, imageData: cell.middle.imageData, imageBg: cell.middle.imageBg, naturalW: cell.middle.naturalW, naturalH: cell.middle.naturalH };
       const topMotif = { type: cell.top.type, text: cell.top.text, imageData: cell.top.imageData, imageBg: cell.top.imageBg, naturalW: cell.top.naturalW, naturalH: cell.top.naturalH };
       const bottomMotif = { type: cell.bottom.type, text: cell.bottom.text, imageData: cell.bottom.imageData, imageBg: cell.bottom.imageBg, naturalW: cell.bottom.naturalW, naturalH: cell.bottom.naturalH };
-      const wrap = makeHexWrap(calScale, `r${row}c${col}`, palette, middleMotif, topMotif, bottomMotif,
+      // id suffix per SLOT, not per cell — at ×0.5 each cell appears 4 times
+      // and gradient/filter ids must stay unique in the document.
+      const wrap = makeHexWrap(scale, `p${pg}s${k}`, palette, middleMotif, topMotif, bottomMotif,
         cell.middle, cell.top, cell.bottom, col, row);
       if (row === selected.row && col === selected.col) wrap.classList.add('selected');
-      sheet.appendChild(wrap);
-    }
-  }
+      page.appendChild(wrap);
+    });
+    sheet.appendChild(page);
+  });
 
   // Fit text AFTER insertion — getBBox needs real layout to measure against.
   // SAFE_WIDTH is in the SVG's own viewBox units (0–44), unaffected by the
@@ -3151,6 +3229,24 @@ function renderSheet() {
   // the clone is inert (no accidental double-wiring of selectCell).
   const previewPane = document.getElementById('stickerPreview');
   const selectedWrap = sheet.querySelector(`.hexwrap[data-row="${selected.row}"][data-col="${selected.col}"]`);
+  // Fitting works in the sticker's own units (= mm at ×1), so at ×0.5 a
+  // long text that already hit its floor ends up half as tall on paper.
+  // Warn below ~1.4 mm font size (≈ 4 pt), which is about where a home
+  // printer's output stops being comfortably readable.
+  let minFont = Infinity;
+  sheet.querySelectorAll('.hexwrap text').forEach(el => {
+    if (!el.textContent.trim()) return;
+    const fs = parseFloat(el.getAttribute('font-size'));
+    if (Number.isFinite(fs)) minFont = Math.min(minFont, fs);
+  });
+  const effective = minFont * layout.factor * calScale;
+  const sizeNote = document.getElementById('sizeNote');
+  const notes = [];
+  if (Number.isFinite(effective) && effective < 1.4) notes.push(t('js.sizeSmallText')(effective.toFixed(1)));
+  if (layout.pages.length > 1) notes.push(t('js.sizeCutNote'));
+  sizeNote.textContent = notes.join(' ');
+  sizeNote.classList.toggle('warn', Number.isFinite(effective) && effective < 1.4);
+
   scheduleSave();
   previewPane.innerHTML = '';
   if (selectedWrap) {
@@ -3179,6 +3275,7 @@ function buildConfig() {
   return {
     version: 4,
     calibration: document.getElementById('calInput').value,
+    sizeMode,
     sheetName: document.getElementById('sheetName').value,
     cells: cells.map(cloneCell), // flat, 20 entries, index = row*NUM_COLS+col
   };
@@ -3240,6 +3337,8 @@ function applyConfig(config) {
 
   cells = nextCells;
   document.getElementById('calInput').value = normalizeCalibration(config.calibration);
+  sizeMode = normalizeSizeMode(config.sizeMode);
+  document.getElementById('sizeMode').value = sizeMode;
   if (typeof config.sheetName === 'string' && config.sheetName.trim()) document.getElementById('sheetName').value = config.sheetName.slice(0, 100);
   selected = { row: 0, col: 0 };
   populateEditor();
@@ -3276,14 +3375,22 @@ function loadSavedState() {
     for (let c = 0; c < NUM_COLS; c++) cells.push(normalizeCell(config.cells[cellIdx(r, c)], c, r));
   }
   document.getElementById('calInput').value = normalizeCalibration(config.calibration);
+  sizeMode = normalizeSizeMode(config.sizeMode);
+  document.getElementById('sizeMode').value = sizeMode;
   if (typeof config.sheetName === 'string' && config.sheetName.trim()) document.getElementById('sheetName').value = config.sheetName.slice(0, 100);
   return true;
 }
 document.getElementById('sheetName').addEventListener('input', scheduleSave);
+document.getElementById('sizeMode').addEventListener('change', (e) => {
+  sizeMode = normalizeSizeMode(e.target.value);
+  renderSheet();
+});
 document.getElementById('resetBtn').addEventListener('click', () => {
   if (!confirm(t('js.resetConfirm'))) return;
   initCells();
   document.getElementById('calInput').value = '50';
+  sizeMode = '1';
+  document.getElementById('sizeMode').value = sizeMode;
   document.getElementById('sheetName').value = 'hex-sticker-ark';
   selected = { row: 0, col: 0 };
   populateEditor();
@@ -3340,23 +3447,20 @@ function buildCutFileSvg() {
   // own shrink brings it back to true size. The cutter does no such shrink,
   // so the cut file must describe the PRINTED result, not the source layout:
   // i.e. the source layout scaled by 1/calScale (hexes back to true size,
-  // gap and padding shrunk the same way the printer shrank them). Earlier
-  // versions drew the source layout directly — at calibration 48 that put
-  // the bottom row ~9 mm off and every outline 4 % too large.
+  // gap and padding shrunk the same way the printer shrank them).
+  // One page only: at ×2 all 5 pages share the same 2 × 2 positions.
   const calScale = getCalScale();
   const k = 1 / calScale;
-  const hexWsrc = HEX_BOX_W * calScale, hexHsrc = HEX_BOX_H * calScale;
+  const layout = sheetLayout();
+  const hexWsrc = HEX_BOX_W * calScale * layout.factor, hexHsrc = HEX_BOX_H * calScale * layout.factor;
   const gapMm = 1.5, padMm = 3; // matches the print stylesheet's tightened spacing exactly
-  const polys = [];
-  for (let row = 0; row < NUM_ROWS; row++) {
-    for (let col = 0; col < NUM_COLS; col++) {
-      const x = (padMm + col * (hexWsrc + gapMm)) * k;
-      const y = (padMm + row * (hexHsrc + gapMm)) * k;
-      polys.push(`<polygon points="${hexPointsAt(x, y, 1)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`);
-    }
-  }
-  const totalW = (padMm * 2 + NUM_COLS * hexWsrc + (NUM_COLS - 1) * gapMm) * k;
-  const totalH = (padMm * 2 + NUM_ROWS * hexHsrc + (NUM_ROWS - 1) * gapMm) * k;
+  const polys = layout.pages[0].map(({ r, c }) => {
+    const x = (padMm + c * (hexWsrc + gapMm)) * k;
+    const y = (padMm + r * (hexHsrc + gapMm)) * k;
+    return `<polygon points="${hexPointsAt(x, y, layout.factor)}" fill="none" stroke="#FF0000" stroke-width="0.1"/>`;
+  });
+  const totalW = (padMm * 2 + layout.cols * hexWsrc + (layout.cols - 1) * gapMm) * k;
+  const totalH = (padMm * 2 + layout.rows * hexHsrc + (layout.rows - 1) * gapMm) * k;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW.toFixed(3)}mm" height="${totalH.toFixed(3)}mm" viewBox="0 0 ${totalW.toFixed(3)} ${totalH.toFixed(3)}">
 ${polys.join('\n')}
 </svg>`;
@@ -3371,7 +3475,9 @@ function cellSvgString(row, col) {
   // document (e.g. opening the exported SVG file in a second browser tab
   // isn't an issue, but keeping this export function symmetric with the
   // preview-clone one avoids relying on "only one copy ever exists at a time").
+  const f = SIZE_MODES[sizeMode].factor;
   const svgHtml = wrap.querySelector('svg').outerHTML
+    .replace('width="44mm" height="50.8mm"', `width="${HEX_BOX_W * f}mm" height="${HEX_BOX_H * f}mm"`)
     .replace(/\bid="([^"]+)"/g, `id="$1-export${row}${col}"`)
     .replace(/url\(#([^)]+)\)/g, `url(#$1-export${row}${col})`);
   return svgHtml;
@@ -3518,16 +3624,24 @@ document.getElementById('pdfBtn').addEventListener('click', async () => {
     const { jsPDF } = window.jspdf;
     const doc = new jsPDF({ unit: 'mm', format: 'a4' });
     const calScale = getCalScale();
-    const hexWmm = HEX_BOX_W * calScale, hexHmm = HEX_BOX_H * calScale;
+    const layout = sheetLayout();
+    const hexWmm = HEX_BOX_W * calScale * layout.factor, hexHmm = HEX_BOX_H * calScale * layout.factor;
     const gapMm = 1.5, padMm = 3; // matches the print stylesheet's tightened spacing
     const pxPerMm = 12; // ≈300 dpi — 5 px/mm (127 dpi) gave visibly soft text on paper
-    for (let row = 0; row < NUM_ROWS; row++) {
-      for (let col = 0; col < NUM_COLS; col++) {
-        const svgString = await cellSvgStringEmbedded(row, col);
-        const { canvas } = await svgStringToPngBlob(svgString, Math.round(hexWmm * pxPerMm), Math.round(hexHmm * pxPerMm));
-        const x = padMm + col * (hexWmm + gapMm);
-        const y = padMm + row * (hexHmm + gapMm);
-        doc.addImage(canvas, 'PNG', x, y, hexWmm, hexHmm, undefined, 'FAST');
+    // Rasterize each of the 20 designs once; at ×0.5 the 4 copies of a cell
+    // share one embedded image via the alias instead of being stored 4 times.
+    const rendered = {};
+    for (let pg = 0; pg < layout.pages.length; pg++) {
+      if (pg > 0) doc.addPage('a4');
+      for (const { row, col, r, c } of layout.pages[pg]) {
+        const alias = `cell${row}_${col}`;
+        if (!rendered[alias]) {
+          const svgString = await cellSvgStringEmbedded(row, col);
+          rendered[alias] = (await svgStringToPngBlob(svgString, Math.round(hexWmm * pxPerMm), Math.round(hexHmm * pxPerMm))).canvas;
+        }
+        const x = padMm + c * (hexWmm + gapMm);
+        const y = padMm + r * (hexHmm + gapMm);
+        doc.addImage(rendered[alias], 'PNG', x, y, hexWmm, hexHmm, alias, 'FAST');
       }
     }
 
@@ -3539,7 +3653,7 @@ document.getElementById('pdfBtn').addEventListener('click', async () => {
     // than this browser, so the on-screen calibration loop needs to be
     // re-checkable from the PDF alone, not just from the live print button. ----
     const rulerX = padMm;
-    const rulerY = padMm + NUM_ROWS * (hexHmm + gapMm) + 4;
+    const rulerY = padMm + layout.rows * (hexHmm + gapMm) + 4; // on the last page
     const rulerW = 50, rulerH = 4, tickH = 2;
     doc.setDrawColor(51, 51, 51);
     doc.setLineWidth(0.3);
